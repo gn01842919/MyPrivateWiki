@@ -1,0 +1,54 @@
+語言模型就是一個函式 f，輸入未完成的句子 x，會輸出預測接下來可以接每一個 token 的機率分佈 f(x)
+。這堂課假設模型已經訓練好，我們要直接解剖它，看看給定 x 以後，f 內部到底發生了什麼事
+。課程主要分為三大部分：從輸入到輸出的過程、每一層的輸出發生的事、每一層內部的運作，最後會搭配程式碼實作來解剖模型
+。
+第一部分：語言模型從輸入到輸出的運作
+Tokenization 與 Embedding Table：輸入的句子會先經過 tokenization 切成一個一個 token 並對應到一組 ID
+。接著把這些 ID 送進語言模型的第一個關卡「Embedding Table」（一個矩陣），每組 ID 查表後會被轉換成一組向量，這個向量稱為 Token Embedding
+。
+多層 Layer 與 Contextualized Embedding：向量接著會進入模型中的多個 Layer
+。每個 Layer 會綜合現有 Token 與其前面的上下文，輸出一排長度相同的新向量
+。因為考量了上下文，所以這些新向量稱為 Contextualized Embedding，文獻上也常稱為 Hidden Representation 或 Latent Representation
+。擁有多個 Layer 的堆疊也就是「深度學習」（Deep Learning）與類神經網路的核心
+。
+Unembedding 與 Softmax：通過所有 Layer 後，最後一層輸出的向量會乘上一個名為 LM Head 的矩陣，轉換成一個維度等於 Vocabulary Size 的向量，這個向量的每一個維度都對應到一個 token 的分數，稱為 logits
+。由於 logits 的數值有正有負，必須透過 Softmax 操作，全取 exponential 並標準化，將其轉為介於 0 到 1 之間且總和為 1 的機率分佈
+。
+Temperature 與首尾呼應的設計：在做 Softmax 前可以將所有數值除以一個參數大 T (Temperature)，T 越大機率分佈越平均（俗稱的創意模式），T 越小則分佈越集中（保守模式）
+。此外，很多模型（如 Llama）的 LM Head 其實就是最一開始的 Embedding Table，這個過程（Unembedding）其實就是在計算最終輸出的 Representation 與每一個 Token Embedding 之間的相似度
+。
+第二部分：語言模型每一層的輸出發生了什麼事
+Token Embedding 的特性：語意相近的 Token（如 Apple、iPhone、MacBook）在空間中會有相近的向量位置
+。在特定維度方向上，特定向量加減甚至可能做到中英文翻譯等特定意義
+。
+空間投影（Projection）：把這些高維度的 Representation 投影到特定的二維平面上，可以看出模型內部其實隱含了文法樹的結構，或是世界地理位置等概念
+。
+Representation Engineering：我們可以直接去修改這些 Representation 看會發生什麼事
+。例如收集模型拒絕做壞事（如製造炸藥）與答應做事時的表現，相減後抽出「拒絕的成分」向量
+。將這個拒絕成分加到模型特定層中，就能強制模型拒絕教你機器學習；反之，若從中減去這個向量，模型就會幫你寫總統一樁醜聞的信
+。Cloud 也被發現可用此技術加入「拍馬屁」成分
+。
+Log Lens 與 Patchscopes：Log Lens 是一種觀察模型思考過程的技術，做法是將中間每一層的 Representation 提早拿去跟 LM Head 計算，看模型在當下每一層「心裡想輸出的下一個 Token」是什麼
+。Patchscopes 則是將特定 Token 的 Representation 替換到另一個「請簡單介紹 X」的句型中，藉此檢視模型在該層對該輸入的理解程度（例如測試何時認出戴安娜王妃）
+。
+第三部分：每一層內部 Transformer 的運作機制
+Self-Attention 機制：Attention 的核心是去尋找輸入中會影響當前 Token 意思的其他 Token，並將它們的資訊揉合在一起
+。做法是將 Token 的 Embedding 分別乘上矩陣得到 Query (Q) 與 Key (K)，再將兩者算 Dot Product 計算出關聯的影響力分數（Attention Weight）
+。考量詞彙間的距離，會加入 Positional Embedding 來給予位置資訊
+。算出分數後，再乘上 Value (V) 向量做加權總和，得出融合上下文的新向量
+。模型通常會使用 Multi-head Attention 來針對不同面向（如形容詞、數量等）進行計算
+。為了計算方便，通常只採用 Causal Attention（只看左邊前面的 Token）
+。
+Feed Forward Network (FFN)：過完 Attention 後會進入 FFN，做法是將向量乘上另一個矩陣並加上 Bias 向量，通過 Activation Function（如 ReLU 或 GELU 函數）進行轉換，最後再乘上一個矩陣得出輸出結果
+。這一連串的矩陣乘法與函數轉換，其實就是傳統上為了聽起來很「潮」而常被麻瓜稱為「神經元」的類神經網路運算
+。
+第四部分：程式碼實作與解剖 課程後半利用 Colab 下載了 Llama-3B（約32億參數）與 Gemma-4B（約43億參數）進行實地解剖
+。
+參數觀察：把模型的 Tensor（矩陣與向量的張量）印出來，可看見 Token Embedding 的龐大維度，以及每一層中用來做 Attention 的 Q、K、V 矩陣長相
+。
+Contextualized Embedding 驗證：輸入兩句包含「Apple」的句子（一句指可吃的水果，一句指蘋果電腦）。實驗發現淺層時這兩個 Apple 的 Embedding 相似度極高，但隨著越深的 Layer 看懂了上下文，兩者的相似度顯著下降；反之，若皆指可吃的水果，相似度則始終維持高檔
+。
+Log Lens 觀察思路：輸入「天氣」，會發現淺層一直輸出「氣」，中段層數模型腦中轉成了英文的「weather」和「forecast」，直到最後幾層才轉回中文的預測「預報」
+。
+Attention Weight 視覺化：印出 Attention 熱力圖矩陣，可以看見模型在理解句子時具體關注了哪些左側的詞彙（例如 color 會特別 attend 到前面的 green）；而當沒有特別關聯的內容時，模型往往會選擇 attend 到句首的起始符號
+。

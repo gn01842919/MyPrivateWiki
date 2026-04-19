@@ -1,0 +1,14 @@
+# Obsidian 特定設定
+.obsidian/workspace
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/plugins/*/data.json
+.trash/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# OS 特殊檔案
+.DS_Store
+Thumbs.db
